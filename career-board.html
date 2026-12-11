@@ -156,9 +156,9 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
    document.addEventListener('DOMContentLoaded', loadJobs);
  } else { loadJobs(); }
   var ready = !!(cfg.url && cfg.anonKey && cfg.url.indexOf('YOUR-PROJECT') === -1);
-  var KEY = 'erp_session_v1';
+  var KEY = 'erp_admin_session_v1';
   function save(s){ try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} }
-  function load(){ try{ return JSON.parse(localStorage.getItem(KEY) || 'null'); }catch(e){ return null; } }
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY) || 'null') || JSON.parse(localStorage.getItem('erp_session_v1') || 'null'); }catch(e){ return null; } }
   function clear(){ try{ localStorage.removeItem(KEY); }catch(e){} }
   function hdr(tok){
     var h = { 'apikey': cfg.anonKey, 'Content-Type': 'application/json' };
