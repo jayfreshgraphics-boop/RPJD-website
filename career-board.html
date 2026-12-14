@@ -171,13 +171,12 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
   var box  = document.getElementById('erp-signedin');
   var who  = document.getElementById('erp-who');
   var btn  = document.getElementById('erp-signin-btn');
-  var fields = form ? form.querySelectorAll('label, #erp-signin-btn') : [];
-
+  
   function setMsg(t, bad){ if(!msg) return; msg.textContent = t; msg.style.color = bad ? '#b00020' : ''; }
   function paint(s){
-    if(!s){ if(box) box.hidden = true; fields.forEach(function(el){ el.hidden = false; }); return; }
+    if(form) form.hidden = !!s;
+    if(!s){ if(box) box.hidden = true; return; }
     if(box) box.hidden = false;
-    fields.forEach(function(el){ el.hidden = true; });
     if(who) who.textContent = 'Signed in as ' + (s.name || s.email || 'member') + (s.role ? ' · ' + s.role : '');
   }
 
@@ -224,7 +223,16 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
     var s0 = load();
     if(s0 && s0.access_token){
       fetch(cfg.url + '/auth/v1/user', { headers: hdr(s0.access_token) })
-        .then(function(r){ if(r.ok){ paint(s0); } else { clear(); } })
+        .then(function(r){ if(r.ok){ return r.json(); } clear(); })
+.then(function(u){
+if(!u) return;
+if(!s0.name || !s0.role){
+return fetch(cfg.url + '/rest/v1/erp_profiles?select=full_name,role&id.eq.' + s0.uid, { headers: hdr(s0.access_token) })
+.then(function(r){ return r.ok ? r.json() : []; })
+.then(function(rows){ if(rows && rows[0]){ s0.name = rows[0].full_name || ''; s0.role = rows[0].role || ''; } });
+}
+paint(s0);
+})
         .catch(function(){ paint(s0); });
     }
   }
