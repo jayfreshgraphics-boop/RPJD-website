@@ -171,7 +171,7 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
   var box  = document.getElementById('erp-signedin');
   var who  = document.getElementById('erp-who');
   var btn  = document.getElementById('erp-signin-btn');
-
+  
   function setMsg(t, bad){ if(!msg) return; msg.textContent = t; msg.style.color = bad ? '#b00020' : ''; }
   function paint(s){
     if(form) form.hidden = !!s;
@@ -211,6 +211,7 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
           .then(function(rows){
             if(rows && rows[0]){ s.name = rows[0].full_name || ''; s.role = rows[0].role || ''; }
             save(s); paint(s); setMsg('Signed in.');
+setTimeout(function(){ location.href = 'erp-live.html'; }, 400);
             document.getElementById('erp-password').value = '';
           });
       }).catch(function(err){ setMsg(err.message, true); })

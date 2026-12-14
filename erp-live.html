@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ERP Live</title>
+<style>body{font-family:system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem}h1{color:#1a5e3a}.card{border:1px solid #ddd;border-radius:8px;padding:1rem;margin:1rem 0}.hidden{display:none}button{background:#1a5e3a;color:#fff;border:none;padding:.5rem 1rem;border-radius:6px;cursor:pointer}</style>
+</head><body>
+<h1>ERP Live</h1>
+<div id="gate" class="card">Please sign in from the <a href="career-board.html#access">career board</a>.</div>
+<div id="content" class="hidden">
+  <div class="card"><strong>Signed in as</strong> <span id="who"></span></div>
+  <div class="card"><h2>Published openings</h2><div id="jobs">Loading…</div></div>
+  <div id="admin" class="card hidden"><h2>Admin: post a job</h2>
+    <form id="post"><input name="title" placeholder="Title" required style="width:100%;padding:.4rem;margin:.3rem 0"><input name="organization" placeholder="Organization" style="width:100%;padding:.4rem;margin:.3rem 0"><textarea name="description" placeholder="Description" style="width:100%;padding:.4rem;margin:.3rem 0"></textarea><button type="submit">Publish</button><p id="pmsg"></p></form>
+  </div>
+  <button id="out">Sign out</button>
+</div>
+<script src="config.js"></script>
+<script>
+(function(){
+  var cfg = window.ERP_SUPABASE_CONFIG || {};
+  var KEY = 'erp_admin_session_v1';
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY)||'null') || JSON.parse(localStorage.getItem('erp_session_v1')||'null'); }catch(e){return null;} }
+  function clear(){ try{ localStorage.removeItem(KEY); }catch(e){} }
+  function hdr(t){ var h={'apikey':cfg.anonKey,'Content-Type':'application/json'}; if(t) h['Authorization']='Bearer '+t; return h; }
+  var s = load();
+  if(!s || !s.access_token){ document.getElementById('gate').classList.remove('hidden'); return; }
+  fetch(cfg.url+'/auth/v1/user',{headers:hdr(s.access_token)}).then(function(r){ if(!r.ok){ clear(); location.href='career-board.html#access'; return null;} return r.json();}).then(function(u){
+    if(!u) return;
+    document.getElementById('gate').classList.add('hidden');
+    document.getElementById('content').classList.remove('hidden');
+    document.getElementById('who').textContent = s.name||s.email||'member';
+    fetch(cfg.url+'/rest/v1/erp_opportunities?select=id,title,organization,description&status=eq.published&order=created_at.desc&limit=60',{headers:hdr(s.access_token)}).then(function(r){return r.ok?r.json():[];}).then(function(rows){
+      var box=document.getElementById('jobs');
+      if(!rows||!rows.length){ box.textContent='No published openings yet.'; return;}
+      box.innerHTML=rows.map(function(r){ return '<div style="margin:.5rem 0"><strong>'+r.title+'</strong><br><small>'+ (r.organization||'')+'</small><p>'+ (r.description||'')+'</p></div>';}).join('');
+    });
+    if(s.role==='admin'){ document.getElementById('admin').classList.remove('hidden'); }
+  });
+  document.getElementById('out').addEventListener('click',function(){ clear(); location.href='career-board.html'; });
+})();
+</script>
+</body></html>
