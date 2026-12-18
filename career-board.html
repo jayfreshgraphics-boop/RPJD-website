@@ -109,26 +109,82 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
 
  /* Live openings posted from admin.html. Nothing is shown unless the branch
     has published something, so the page looks exactly as before otherwise. */
- var JCOLS = 'id,kind,title,organization,location,employment_type,closing_at,application_url,description,created_at';
+ var JCOLS = 'id,kind,title,organization,location,employment_type,closing_at,application_url,description,image_url,status,created_at';
 
  function jesc(s){ return String(s == null ? '' : s).replace(/[&<>"]/g,
    function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
 
+ /* Keep only safe formatting tags in the admin-written description. */
+ function cleanHtml(html){
+   var OK = { P:1,BR:1,B:1,STRONG:1,I:1,EM:1,U:1,S:1,STRIKE:1,H2:1,H3:1,H4:1,UL:1,OL:1,LI:1,BLOCKQUOTE:1,A:1,DIV:1,SPAN:1 };
+   var doc = new DOMParser().parseFromString('<div>' + String(html == null ? '' : html) + '</div>', 'text/html');
+   var root = doc.body.firstChild;
+   (function walk(node){
+     Array.prototype.slice.call(node.children).forEach(function(el){
+       var tag = el.tagName;
+       if(tag === 'SCRIPT' || tag === 'STYLE' || tag === 'IFRAME' || tag === 'OBJECT' || tag === 'EMBED' || tag === 'LINK' || tag === 'META'){ el.remove(); return; }
+       Array.prototype.slice.call(el.attributes).forEach(function(a){
+         var n = a.name.toLowerCase();
+         if(!(tag === 'A' && (n === 'href' || n === 'title'))) el.removeAttribute(a.name);
+         if(n.indexOf('on') === 0) el.removeAttribute(a.name);
+       });
+       if(tag === 'A'){
+         var h = el.getAttribute('href') || '';
+         if(!/^(https?:|mailto:|tel:|\/|\.)/i.test(h)) el.removeAttribute('href');
+         el.setAttribute('target', '_blank'); el.setAttribute('rel', 'noopener noreferrer');
+       }
+       if(!OK[tag]){ var p = el.parentNode; while(el.firstChild) p.insertBefore(el.firstChild, el); p.removeChild(el); return; }
+       walk(el);
+     });
+   })(root);
+   var out = root.innerHTML;
+   if(out.indexOf('<') === -1) out = jesc(out).replace(/\n/g, '<br>');
+   return out;
+ }
+
+ /* A posting is closed when its status says so or its closing date has passed. */
+ function isClosed(r){
+   if(r.status === 'closed') return true;
+   if(r.closing_at){
+     var d = new Date(String(r.closing_at).slice(0,10) + 'T23:59:59Z');
+     if(!isNaN(d) && d.getTime() < Date.now()) return true;
+   }
+   return false;
+ }
+
  function jobCard(r){
    var kind = jesc((r.kind || 'job').toUpperCase());
    var where = r.location ? '<span>' + jesc(r.location) + '</span>' : '';
-   var type  = r.employment_type ? '<span>' + jesc(r.employment_type) + '</span>' : '';
-   var org   = r.organization ? '<p class="joborg">' + jesc(r.organization) + '</p>' : '';
-   var desc  = r.description ? '<p class="jobdesc">' + jesc(String(r.description).slice(0, 260))
-              + (String(r.description).length > 260 ? '…' : '') + '</p>' : '';
-   var closes = r.closing_at ? '<span class="jobclose">Closes ' + jesc(String(r.closing_at).slice(0,10)) + '</span>' : '';
-   var act = r.application_url
-     ? '<a class="btn btn-green" href="' + jesc(r.application_url) + '" target="_blank" rel="noopener noreferrer">Apply</a>'
-     : '<span class="jobclose">Apply via the RPJD portal</span>';
-   return '<article class="jobcard"><div class="jobmeta"><span class="jobkind">' + kind + '</span>'
+   var type = r.employment_type ? '<span>' + jesc(r.employment_type) + '</span>' : '';
+   var org = r.organization ? '<p class="joborg">' + jesc(r.organization) + '</p>' : '';
+   var img = r.image_url ? '<img src="' + jesc(r.image_url) + '" alt="" loading="lazy" style="width:100%;max-height:220px;object-fit:cover;margin:0 0 12px">' : '';
+   var closed = isClosed(r);
+   var desc = r.description ? '<div class="jobdesc" style="font-size:13px;line-height:1.6">' + cleanHtml(r.description) + '</div>' : '';
+   var closes = r.closing_at && !closed ? '<span class="jobclose">Closes ' + jesc(String(r.closing_at).slice(0,10)) + '</span>' : '';
+   var act;
+   if(closed){
+     act = '<span class="jobclose" style="background:#eee;color:#555;padding:6px 10px;font-weight:700">Closed</span>';
+   } else if(r.application_url){
+     act = '<a class="btn btn-green" href="' + jesc(r.application_url) + '" target="_blank" rel="noopener noreferrer" data-job-apply="1">Apply</a>';
+   } else {
+     act = '<a class="btn btn-green" href="#access" data-job-apply="1">Apply via the RPJD portal</a>';
+   }
+   return '<article class="jobcard">' + img + '<div class="jobmeta"><span class="jobkind">' + kind + '</span>'
      + where + type + '</div><h3>' + jesc(r.title) + '</h3>' + org + desc
      + '<div class="jobfoot">' + act + closes + '</div></article>';
  }
+
+ /* Clicking a job's Apply prompts members to sign in first. */
+ document.addEventListener('click', function(e){
+   var a = e.target.closest ? e.target.closest('a[data-job-apply]') : null;
+   if(!a) return;
+   var s = null;
+   try{ s = JSON.parse(localStorage.getItem('erp_admin_session_v1') || 'null') || JSON.parse(localStorage.getItem('erp_session_v1') || 'null'); }catch(err){}
+   if(s && s.access_token) return; // signed in - let the link work
+   e.preventDefault();
+   try{ sessionStorage.setItem('erp_signin_notice', 'Sign in to view and apply for job postings.'); }catch(err){}
+   location.href = 'career-board.html#access';
+ });
 
  function loadJobs(){
    if(!cfg.url || !cfg.anonKey) return;
@@ -173,6 +229,10 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
   var btn  = document.getElementById('erp-signin-btn');
   
   function setMsg(t, bad){ if(!msg) return; msg.textContent = t; msg.style.color = bad ? '#b00020' : ''; }
+  try{
+    var _n = sessionStorage.getItem('erp_signin_notice');
+    if(_n){ sessionStorage.removeItem('erp_signin_notice'); setMsg(_n, false); }
+  }catch(err){}
   function paint(s){
     if(form) form.hidden = !!s;
     if(!s){ if(box) box.hidden = true; return; }

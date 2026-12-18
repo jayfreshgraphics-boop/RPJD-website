@@ -196,7 +196,7 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
   });
 
   // Load published opportunities from Supabase
-var JCOLS = 'id,kind,title,organization,location,employment_type,closing_at,application_url,contact_email,description,status';
+var JCOLS = 'id,kind,title,organization,location,employment_type,closing_at,application_url,contact_email,description,image_url,status';
 var cfg = window.ERP_SUPABASE_CONFIG || {};
 if (cfg.url && cfg.anonKey) {
 // Public read — anon key only. Do NOT send the stored session token here:
@@ -212,14 +212,51 @@ list.innerHTML = '<p style="color:var(--muted);">No openings listed yet. Check b
 return;
 }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]; }); }
+// Keep only safe formatting tags written by admins.
+function cleanHtml(html){
+var OK = { P:1,BR:1,B:1,STRONG:1,I:1,EM:1,U:1,S:1,STRIKE:1,H2:1,H3:1,H4:1,UL:1,OL:1,LI:1,BLOCKQUOTE:1,A:1,DIV:1,SPAN:1 };
+var doc = new DOMParser().parseFromString('<div>' + String(html==null?'':html) + '</div>', 'text/html');
+var root = doc.body.firstChild;
+(function walk(node){
+Array.prototype.slice.call(node.children).forEach(function(el){
+var tag = el.tagName;
+if(tag==='SCRIPT'||tag==='STYLE'||tag==='IFRAME'||tag==='OBJECT'||tag==='EMBED'||tag==='LINK'||tag==='META'){ el.remove(); return; }
+Array.prototype.slice.call(el.attributes).forEach(function(a){
+var n = a.name.toLowerCase();
+if(!(tag==='A' && (n==='href'||n==='title'))) el.removeAttribute(a.name);
+if(n.indexOf('on')===0) el.removeAttribute(a.name);
+});
+if(tag==='A'){ var h = el.getAttribute('href')||''; if(!/^(https?:|mailto:|tel:|\/|\.)/i.test(h)) el.removeAttribute('href'); el.setAttribute('target','_blank'); el.setAttribute('rel','noopener noreferrer'); }
+if(!OK[tag]){ var p = el.parentNode; while(el.firstChild) p.insertBefore(el.firstChild, el); p.removeChild(el); return; }
+walk(el);
+});
+})(root);
+var out = root.innerHTML;
+if(out.indexOf('<') === -1) out = esc(out).replace(/\n/g, '<br>');
+return out;
+}
+// Closed = status says so, or the closing date has passed.
+function isClosed(r){
+if(r.status === 'closed') return true;
+if(r.closing_at){
+var d = new Date(String(r.closing_at).slice(0,10) + 'T23:59:59Z');
+if(!isNaN(d) && d.getTime() < Date.now()) return true;
+}
+return false;
+}
 list.innerHTML = rows.map(function(r) {
+var closed = isClosed(r);
 return '<div style="border:1px solid var(--line);padding:22px;background:white;">'
-+ '<h3 style="margin:0 0 6px;color:var(--deep);">' + esc(r.title||'Untitled') + '</h3>'
++ (r.image_url ? '<img src="' + esc(r.image_url) + '" alt="" loading="lazy" style="width:100%;max-height:240px;object-fit:cover;margin:0 0 14px;">' : '')
++ '<h3 style="margin:0 0 6px;color:var(--deep);">' + esc(r.title||'Untitled')
++ (closed ? ' <span style="background:#eee;color:#555;font-size:11px;padding:4px 8px;vertical-align:middle;">CLOSED</span>' : '')
++ '</h3>'
 + '<p style="color:var(--muted);font-size:12px;margin:0 0 8px;">'
-+ esc(r.kind||'') + (r.organization ? ' \u00b7 ' + esc(r.organization) : '') + (r.location ? ' \u00b7 ' + esc(r.location) : '') + '</p>'
-+ (r.description ? '<p style="font-size:13px;line-height:1.6;color:#444;">' + esc(r.description.slice(0,300)) + (r.description.length>300?'...':'') + '</p>' : '')
-+ (r.closing_at ? '<p style="font-size:12px;color:var(--muted);margin:8px 0 0;">Closes: ' + esc(r.closing_at) + '</p>' : '')
-+ (r.application_url ? '<a class="btn btn-green" style="display:inline-block;margin-top:12px;" href="' + esc(r.application_url) + '" target="_blank" rel="noopener">Apply / Learn more</a>' : '')
++ esc(r.kind||'') + (r.organization ? ' · ' + esc(r.organization) : '') + (r.location ? ' · ' + esc(r.location) : '') + '</p>'
++ (r.description ? '<div style="font-size:13px;line-height:1.6;color:#444;">' + cleanHtml(r.description) + '</div>' : '')
++ (r.closing_at && !closed ? '<p style="font-size:12px;color:var(--muted);margin:8px 0 0;">Closes: ' + esc(String(r.closing_at).slice(0,10)) + '</p>' : '')
++ (!closed && r.application_url ? '<a class="btn btn-green" style="display:inline-block;margin-top:12px;" href="' + esc(r.application_url) + '" target="_blank" rel="noopener">Apply / Learn more</a>' : '')
++ (!closed && !r.application_url && r.contact_email ? '<a class="btn btn-green" style="display:inline-block;margin-top:12px;" href="mailto:' + esc(r.contact_email) + '">Apply via ' + esc(r.contact_email) + '</a>' : '')
 + '</div>';
 }).join('');
 })
