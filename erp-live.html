@@ -199,10 +199,11 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
 var JCOLS = 'id,kind,title,organization,location,employment_type,closing_at,application_url,contact_email,description,status';
 var cfg = window.ERP_SUPABASE_CONFIG || {};
 if (cfg.url && cfg.anonKey) {
-var tok = session.access_token;
-var hdr = { apikey: cfg.anonKey, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' };
+// Public read — anon key only. Do NOT send the stored session token here:
+// an expired token makes PostgREST return 401 and the listing goes blank.
+var hdr = { apikey: cfg.anonKey, 'Content-Type': 'application/json' };
 fetch(cfg.url + '/rest/v1/erp_opportunities?select=' + JCOLS + '&status=eq.published&order=created_at.desc&limit=50', { headers: hdr })
-.then(function(r){ return r.json(); })
+.then(function(r){ if(!r.ok){ return r.json().then(function(e){ throw new Error((e && (e.message||e.hint)) || ('HTTP '+r.status)); }); } return r.json(); })
 .then(function(rows) {
 var list = document.getElementById('erp-jobs-list');
 if (!list) return;
