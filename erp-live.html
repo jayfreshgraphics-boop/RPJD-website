@@ -195,36 +195,43 @@ footer.site-footer>div.footer-contact{grid-template-columns:minmax(0,1fr);gap:13
     });
   });
 
-  // Load jobs from Supabase
-  var cfg = window.ERP_SUPABASE_CONFIG || {};
-  if (cfg.url && cfg.anonKey && typeof supabase !== 'undefined') {
-    var sb = supabase.createClient(cfg.url, cfg.anonKey);
-    sb.from('erp_jobs')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(50)
-      .then(function(res) {
-        var list = document.getElementById('erp-jobs-list');
-        if (!list) return;
-        if (!res.data || !res.data.length) {
-          list.innerHTML = '<p style="color:var(--muted);">No openings listed yet. Check back soon.</p>';
-          return;
-        }
-        list.innerHTML = res.data.map(function(job) {
-          return '<div style="border:1px solid var(--line);padding:22px;background:white;">'
-            + '<h3 style="margin:0 0 6px;color:var(--deep);">' + (job.title||'Untitled') + '</h3>'
-            + '<p style="color:var(--muted);font-size:12px;margin:0 0 8px;">'
-            + (job.job_type||'') + (job.location ? ' · ' + job.location : '') + '</p>'
-            + (job.description ? '<p style="font-size:13px;line-height:1.6;color:#444;">' + job.description.slice(0,300) + (job.description.length>300?'...':'') + '</p>' : '')
-            + '</div>';
-        }).join('');
-      });
-  } else {
-    var list = document.getElementById('erp-jobs-list');
-    if (list) list.innerHTML = '<p style="color:var(--muted);">Jobs could not be loaded. Check config.js.</p>';
-  }
+  // Load published opportunities from Supabase
+var JCOLS = 'id,kind,title,organization,location,employment_type,closing_at,application_url,contact_email,description,status';
+var cfg = window.ERP_SUPABASE_CONFIG || {};
+if (cfg.url && cfg.anonKey) {
+var tok = session.access_token;
+var hdr = { apikey: cfg.anonKey, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' };
+fetch(cfg.url + '/rest/v1/erp_opportunities?select=' + JCOLS + '&status=eq.published&order=created_at.desc&limit=50', { headers: hdr })
+.then(function(r){ return r.json(); })
+.then(function(rows) {
+var list = document.getElementById('erp-jobs-list');
+if (!list) return;
+if (!rows || !rows.length) {
+list.innerHTML = '<p style="color:var(--muted);">No openings listed yet. Check back soon.</p>';
+return;
+}
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]; }); }
+list.innerHTML = rows.map(function(r) {
+return '<div style="border:1px solid var(--line);padding:22px;background:white;">'
++ '<h3 style="margin:0 0 6px;color:var(--deep);">' + esc(r.title||'Untitled') + '</h3>'
++ '<p style="color:var(--muted);font-size:12px;margin:0 0 8px;">'
++ esc(r.kind||'') + (r.organization ? ' \u00b7 ' + esc(r.organization) : '') + (r.location ? ' \u00b7 ' + esc(r.location) : '') + '</p>'
++ (r.description ? '<p style="font-size:13px;line-height:1.6;color:#444;">' + esc(r.description.slice(0,300)) + (r.description.length>300?'...':'') + '</p>' : '')
++ (r.closing_at ? '<p style="font-size:12px;color:var(--muted);margin:8px 0 0;">Closes: ' + esc(r.closing_at) + '</p>' : '')
++ (r.application_url ? '<a class="btn btn-green" style="display:inline-block;margin-top:12px;" href="' + esc(r.application_url) + '" target="_blank" rel="noopener">Apply / Learn more</a>' : '')
++ '</div>';
+}).join('');
+})
+.catch(function(err) {
+var list = document.getElementById('erp-jobs-list');
+if (list) list.innerHTML = '<p style="color:var(--muted);">Could not load openings: ' + (err && err.message ? err.message : err) + '</p>';
+});
+} else {
+var list = document.getElementById('erp-jobs-list');
+if (list) list.innerHTML = '<p style="color:var(--muted);">Jobs could not be loaded. Check config.js.</p>';
+}
 
-  // Mobile nav toggle
+// Mobile nav toggle
   document.querySelectorAll('.navlinks a').forEach(function(a) {
     a.addEventListener('click', function() {
       document.querySelector('.navlinks').classList.remove('open');
